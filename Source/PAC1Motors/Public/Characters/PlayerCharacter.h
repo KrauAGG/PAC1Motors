@@ -19,7 +19,6 @@ class PAC1MOTORS_API APlayerCharacter : public ACharacter
 	GENERATED_BODY()
 
 public:
-	// Sets default values for this character's properties
 	APlayerCharacter();
 
 protected:
@@ -28,7 +27,6 @@ protected:
     static constexpr float RUNSPEED = 800.f;
     static constexpr float JUMPZVELOCITY = 200.f;
 
-	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
     virtual void NotifyControllerChanged() override;
 
@@ -50,13 +48,29 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
     TObjectPtr<UInputAction> RunAction;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+    TObjectPtr<UInputAction> InteractAction;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
+    float ShootDamage = 25.f;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
     float ShootRange = 5000.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
     TObjectPtr<UAnimMontage> FireMontage;
 
-    
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+    float InteractRange = 300.f;
+
+    //DEBUG
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Debug")
+    bool bDrawInteractDebug = true;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction|Debug", meta = (ClampMin = "0.0"))
+    float InteractDebugDrawTime = 3.f;
+    //END DEBUG
+
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon")
     TObjectPtr<UStaticMeshComponent> WeaponMesh;
 
@@ -72,6 +86,7 @@ protected:
 	void Run();
 	void StopRun();
     void Shoot();
+    void Interact();
 
 public:	
 	// Called every frame

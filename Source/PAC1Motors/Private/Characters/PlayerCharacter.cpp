@@ -1,4 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Characters/PlayerCharacter.h"
 
@@ -15,9 +14,11 @@
 #include "Animation/AnimMontage.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "GameCollision.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Interfaces/Interactable.h"
+#include "Kismet/GameplayStatics.h"
 
-// Sets default values
 APlayerCharacter::APlayerCharacter()
 {
     
@@ -41,12 +42,10 @@ APlayerCharacter::APlayerCharacter()
     bUseControllerRotationYaw = false;
     bUseControllerRotationRoll = false;
 
-    //Assignar el arma para que no colisione
     WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
     WeaponMesh->SetupAttachment(GetMesh(), TEXT("WeaponSocket"));
     WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	//Asignar defaults al componente de movimiento del personaje
     UCharacterMovementComponent* MoveComp = GetCharacterMovement();
     MoveComp->bOrientRotationToMovement = true;
     MoveComp->RotationRate = FRotator(0.f, 540.f, 0.f);
@@ -54,7 +53,6 @@ APlayerCharacter::APlayerCharacter()
     MoveComp->JumpZVelocity = JUMPZVELOCITY;
     MoveComp->AirControl = 0.35f;
 
-	//Crear el brazo de la cámara y la cámara de seguimiento y asignar sus valores + adjuntarlos en la jerarquía de componentes
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(RootComponent);
     CameraBoom->TargetArmLength = 400.f;
@@ -66,14 +64,12 @@ APlayerCharacter::APlayerCharacter()
 
 }
 
-// Called when the game starts or when spawned
 void APlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
 }
 
-// Called every frame
 void APlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -95,7 +91,7 @@ void APlayerCharacter::NotifyControllerChanged()
             }
         }
 
-		//Limitar pitch de la cámara para limitar la visión arriba/abajo del jugador
+
         if (PC->PlayerCameraManager)
         {
             PC->PlayerCameraManager->ViewPitchMin = -60.f;
@@ -131,6 +127,10 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
         if (ShootAction)
         {
             EIC->BindAction(ShootAction, ETriggerEvent::Started, this, &APlayerCharacter::Shoot);
+        }
+        if (InteractAction)
+        {
+            EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &APlayerCharacter::Interact);
         }
     }
 }
@@ -169,22 +169,53 @@ void APlayerCharacter::StopRun()
 
 void APlayerCharacter::Shoot()
 {
-	if (FireMontage)
-	{
-		PlayAnimMontage(FireMontage);
-	}
-    const FVector Start = FollowCamera->GetComponentLocation();
-    const FVector End = Start + FollowCamera->GetForwardVector() * ShootRange;
+    if (FireMontage)
+    {
+        PlayAnimMontage(FireMontage);
+    }
+
+    const FVector CamLocation = FollowCamera->GetComponentLocation();
+    const FVector CamForward = FollowCamera->GetForwardVector();
+    const float DistToCharacter = FVector::DotProduct(GetActorLocation() - CamLocation, CamForward);
+    const FVector Start = CamLocation + CamForward * FMath::Max(DistToCharacter, 0.f);
+    const FVector End = Start + CamForward * ShootRange;
 
     FHitResult Hit;
     FCollisionQueryParams Params;
-	Params.AddIgnoredActor(this);   //Evitar tocar al jugador que dispara
+    Params.AddIgnoredActor(this);
+
+    const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Weapon, Params);
+
+    DrawDebugLine(GetWorld(), Start, bHit ? Hit.ImpactPoint : End,
+        bHit ? FColor::Red : FColor::Green, false, 1.f, 0, 2.f);
+
+    if (bHit && Hit.GetActor())
+    {
+        UE_LOG(LogTemp, Log, TEXT("Impacte a %s (os: %s)"),
+            *GetNameSafe(Hit.GetActor()), *Hit.BoneName.ToString());
+
+        UGameplayStatics::ApplyPointDamage(Hit.GetActor(), ShootDamage, CamForward, Hit,
+            GetController(), this, UDamageType::StaticClass());
+    }
+}
+
+void APlayerCharacter::Interact()
+{
+    const FVector Start = GetActorLocation();
+    const FVector End = Start + FollowCamera->GetForwardVector() * InteractRange;
+
+    FHitResult Hit;
+    FCollisionQueryParams Params;
+    Params.AddIgnoredActor(this);
 
     const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
 
-	//De moment nomes es mostra per pantalla el nom de l'actor impactat, pero es podria fer que aquest actor rebi mal
     if (bHit)
     {
-        UE_LOG(LogTemp, Log, TEXT("Impacte a: %s"), *GetNameSafe(Hit.GetActor()));
+        AActor* HitActor = Hit.GetActor();
+        if (HitActor && HitActor->Implements<UInteractable>())
+        {
+            Cast<IInteractable>(HitActor)->Interact(this);
+        }
     }
 }
