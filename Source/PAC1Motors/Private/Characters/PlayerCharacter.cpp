@@ -1,4 +1,3 @@
-
 #include "Characters/PlayerCharacter.h"
 
 #include "Components/CapsuleComponent.h"
@@ -66,14 +65,28 @@ APlayerCharacter::APlayerCharacter()
 
 void APlayerCharacter::BeginPlay()
 {
-	Super::BeginPlay();
-	
+    Super::BeginPlay();
+
+    //CAMBIOS
+    DefaultArmLength = CameraBoom->TargetArmLength;
+    DefaultSocketOffset = CameraBoom->SocketOffset;
+    DefaultFOV = FollowCamera->FieldOfView;
+    //FIN CAMBIOS
 }
 
 void APlayerCharacter::Tick(float DeltaTime)
 {
-	Super::Tick(DeltaTime);
+    Super::Tick(DeltaTime);
 
+    //CAMBIOS
+    const float TargetLength = bIsAiming ? AimArmLength : DefaultArmLength;
+    const FVector TargetOffset = bIsAiming ? AimSocketOffset : DefaultSocketOffset;
+    const float TargetFOV = bIsAiming ? AimFOV : DefaultFOV;
+
+    CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, TargetLength, DeltaTime, AimInterpSpeed);
+    CameraBoom->SocketOffset = FMath::VInterpTo(CameraBoom->SocketOffset, TargetOffset, DeltaTime, AimInterpSpeed);
+    FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFOV, DeltaTime, AimInterpSpeed));
+    //FIN CAMBIOS
 }
 
 void APlayerCharacter::NotifyControllerChanged()
@@ -132,6 +145,11 @@ void APlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
         {
             EIC->BindAction(InteractAction, ETriggerEvent::Started, this, &APlayerCharacter::Interact);
         }
+		if (AimAction)
+		{
+			EIC->BindAction(AimAction, ETriggerEvent::Started, this, &APlayerCharacter::StartAim);
+			EIC->BindAction(AimAction, ETriggerEvent::Completed, this, &APlayerCharacter::StopAim);
+		}
     }
 }
 
@@ -156,17 +174,6 @@ void APlayerCharacter::Look(const FInputActionValue& Value)
     AddControllerPitchInput(LookAxis.Y);
 }
 
-
-void APlayerCharacter::Run()
-{
-	GetCharacterMovement()->MaxWalkSpeed = RUNSPEED;
-}
-
-void APlayerCharacter::StopRun()
-{
-    GetCharacterMovement()->MaxWalkSpeed = WALKSPEED;
-}
-
 void APlayerCharacter::Shoot()
 {
     if (FireMontage)
@@ -184,9 +191,24 @@ void APlayerCharacter::Shoot()
     FCollisionQueryParams Params;
     Params.AddIgnoredActor(this);
 
-    const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Weapon, Params);
+    FHitResult AimHit;
+    const bool bAimHit = GetWorld()->LineTraceSingleByChannel(AimHit, Start, End, ECC_Weapon, Params);
+    const FVector AimPoint = bAimHit ? AimHit.ImpactPoint : End;
 
-    DrawDebugLine(GetWorld(), Start, bHit ? Hit.ImpactPoint : End,
+    const FVector ShotOrigin = GetMesh()->DoesSocketExist(MuzzleSocketName)
+        ? GetMesh()->GetSocketLocation(MuzzleSocketName)
+        : GetActorLocation();
+
+    FVector ShotDir = (AimPoint - ShotOrigin).GetSafeNormal();
+    if (FVector::DotProduct(ShotDir, CamForward) <= 0.f)
+    {
+        ShotDir = CamForward;
+    }
+    const FVector ShotEnd = ShotOrigin + ShotDir * ShootRange;
+
+    const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, ShotOrigin, ShotEnd, ECC_Weapon, Params);
+
+    DrawDebugLine(GetWorld(), ShotOrigin, bHit ? Hit.ImpactPoint : ShotEnd,
         bHit ? FColor::Red : FColor::Green, false, 1.f, 0, 2.f);
 
     if (bHit && Hit.GetActor())
@@ -194,10 +216,43 @@ void APlayerCharacter::Shoot()
         UE_LOG(LogTemp, Log, TEXT("Impacte a %s (os: %s)"),
             *GetNameSafe(Hit.GetActor()), *Hit.BoneName.ToString());
 
-        UGameplayStatics::ApplyPointDamage(Hit.GetActor(), ShootDamage, CamForward, Hit,
+        UGameplayStatics::ApplyPointDamage(Hit.GetActor(), ShootDamage, ShotDir, Hit,
             GetController(), this, UDamageType::StaticClass());
+
     }
 }
+
+void APlayerCharacter::Run()
+{
+	GetCharacterMovement()->MaxWalkSpeed = RUNSPEED;
+}
+
+//NEW METHOD
+void APlayerCharacter::StartAim()
+{
+    UE_LOG(LogTemp, Log, TEXT("Aiming"));
+    bIsAiming = true;
+    UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+    MoveComp->bOrientRotationToMovement = false;
+    MoveComp->bUseControllerDesiredRotation = true;
+}
+//END NEW METHOD
+
+//NEW METHOD
+void APlayerCharacter::StopAim()
+{
+    bIsAiming = false;
+    UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+    MoveComp->bUseControllerDesiredRotation = false;
+    MoveComp->bOrientRotationToMovement = true;
+}
+//END NEW METHOD
+
+void APlayerCharacter::StopRun()
+{
+    GetCharacterMovement()->MaxWalkSpeed = WALKSPEED;
+}
+
 
 void APlayerCharacter::Interact()
 {

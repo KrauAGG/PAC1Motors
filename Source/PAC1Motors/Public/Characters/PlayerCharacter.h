@@ -1,5 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -20,6 +18,10 @@ class PAC1MOTORS_API APlayerCharacter : public ACharacter
 
 public:
 	APlayerCharacter();
+    bool CanUsePortal() const { return !PortalToLeave.IsValid(); }
+    void BlockPortalsUntilExit(const AActor* Portal) { PortalToLeave = Portal; }
+    void NotifyLeftPortal(const AActor* Portal) { if (PortalToLeave.Get() == Portal) PortalToLeave.Reset(); }
+    void ClearPortalBlock() { PortalToLeave.Reset(); }
 
 protected:
 
@@ -51,14 +53,39 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
     TObjectPtr<UInputAction> InteractAction;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+    TObjectPtr<UInputAction> AimAction;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
     float ShootDamage = 25.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
     float ShootRange = 5000.f;
 
+    UPROPERTY(EditDefaultsOnly, Category = "Combat")
+    FName MuzzleSocketName = TEXT("Muzzle");
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
     TObjectPtr<UAnimMontage> FireMontage;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Aim")
+    float AimArmLength = 150.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Aim")
+    FVector AimSocketOffset = FVector(0.f, 60.f, 60.f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Aim")
+    float AimFOV = 70.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Aim", meta = (ClampMin = "0.1"))
+    float AimInterpSpeed = 10.f;
+
+    UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Camera|Aim")
+    bool bIsAiming = false;
+
+    float DefaultArmLength = 400.f;
+    FVector DefaultSocketOffset = FVector::ZeroVector;
+    float DefaultFOV = 90.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
     float InteractRange = 300.f;
@@ -81,18 +108,20 @@ protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
     TObjectPtr<UCameraComponent> FollowCamera;
 
+    TWeakObjectPtr<const AActor> PortalToLeave;
+
     void Move(const FInputActionValue& Value);
     void Look(const FInputActionValue& Value);
 	void Run();
 	void StopRun();
     void Shoot();
     void Interact();
+    void StartAim();
+    void StopAim();
 
 public:	
-	// Called every frame
 	virtual void Tick(float DeltaTime) override;
 
-	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
 };
