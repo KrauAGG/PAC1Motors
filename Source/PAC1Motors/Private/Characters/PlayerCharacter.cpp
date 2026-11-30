@@ -20,20 +20,7 @@
 
 APlayerCharacter::APlayerCharacter()
 {
-    
-    //He suprimido a proposito los mensajes debug para mantener la pantalla y el log limpios
     PrimaryActorTick.bCanEverTick = true;
-
-    /*
-    // Mensaje en pantalla
-    if (GEngine)
-    {
-        GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Yellow, TEXT("Hola des de C++"));
-    }
-
-    // Mensaje en el log de Unreal
-    UE_LOG(LogTemp, Warning, TEXT("Hola des del log d'Unreal"));
-    */
 
     GetCapsuleComponent()->InitCapsuleSize(42.f, 90.f);
 
@@ -67,18 +54,15 @@ void APlayerCharacter::BeginPlay()
 {
     Super::BeginPlay();
 
-    //CAMBIOS
     DefaultArmLength = CameraBoom->TargetArmLength;
     DefaultSocketOffset = CameraBoom->SocketOffset;
     DefaultFOV = FollowCamera->FieldOfView;
-    //FIN CAMBIOS
 }
 
 void APlayerCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    //CAMBIOS
     const float TargetLength = bIsAiming ? AimArmLength : DefaultArmLength;
     const FVector TargetOffset = bIsAiming ? AimSocketOffset : DefaultSocketOffset;
     const float TargetFOV = bIsAiming ? AimFOV : DefaultFOV;
@@ -86,7 +70,7 @@ void APlayerCharacter::Tick(float DeltaTime)
     CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, TargetLength, DeltaTime, AimInterpSpeed);
     CameraBoom->SocketOffset = FMath::VInterpTo(CameraBoom->SocketOffset, TargetOffset, DeltaTime, AimInterpSpeed);
     FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFOV, DeltaTime, AimInterpSpeed));
-    //FIN CAMBIOS
+
 }
 
 void APlayerCharacter::NotifyControllerChanged()
@@ -191,18 +175,29 @@ void APlayerCharacter::Shoot()
     FCollisionQueryParams Params;
     Params.AddIgnoredActor(this);
 
-    FHitResult AimHit;
-    const bool bAimHit = GetWorld()->LineTraceSingleByChannel(AimHit, Start, End, ECC_Weapon, Params);
-    const FVector AimPoint = bAimHit ? AimHit.ImpactPoint : End;
+    FVector ShotOrigin;
+    FVector ShotDir;
 
-    const FVector ShotOrigin = GetMesh()->DoesSocketExist(MuzzleSocketName)
-        ? GetMesh()->GetSocketLocation(MuzzleSocketName)
-        : GetActorLocation();
-
-    FVector ShotDir = (AimPoint - ShotOrigin).GetSafeNormal();
-    if (FVector::DotProduct(ShotDir, CamForward) <= 0.f)
+    if (bIsAiming)
     {
+        ShotOrigin = Start;
         ShotDir = CamForward;
+    }
+    else
+    {
+        FHitResult AimHit;
+        const bool bAimHit = GetWorld()->LineTraceSingleByChannel(AimHit, Start, End, ECC_Weapon, Params);
+        const FVector AimPoint = bAimHit ? AimHit.ImpactPoint : End;
+
+        ShotOrigin = GetMesh()->DoesSocketExist(MuzzleSocketName)
+            ? GetMesh()->GetSocketLocation(MuzzleSocketName)
+            : GetActorLocation();
+
+        ShotDir = (AimPoint - ShotOrigin).GetSafeNormal();
+        if (FVector::DotProduct(ShotDir, CamForward) <= 0.f)
+        {
+            ShotDir = CamForward;
+        }
     }
     const FVector ShotEnd = ShotOrigin + ShotDir * ShootRange;
 
@@ -221,13 +216,10 @@ void APlayerCharacter::Shoot()
 
     }
 }
-
 void APlayerCharacter::Run()
 {
 	GetCharacterMovement()->MaxWalkSpeed = RUNSPEED;
 }
-
-//NEW METHOD
 void APlayerCharacter::StartAim()
 {
     UE_LOG(LogTemp, Log, TEXT("Aiming"));
@@ -236,9 +228,6 @@ void APlayerCharacter::StartAim()
     MoveComp->bOrientRotationToMovement = false;
     MoveComp->bUseControllerDesiredRotation = true;
 }
-//END NEW METHOD
-
-//NEW METHOD
 void APlayerCharacter::StopAim()
 {
     bIsAiming = false;
@@ -246,7 +235,6 @@ void APlayerCharacter::StopAim()
     MoveComp->bUseControllerDesiredRotation = false;
     MoveComp->bOrientRotationToMovement = true;
 }
-//END NEW METHOD
 
 void APlayerCharacter::StopRun()
 {
